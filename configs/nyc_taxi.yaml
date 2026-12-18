@@ -1,0 +1,73 @@
+# NYC taxi passenger demand (30-min) - forecasting + labelled anomaly detection.
+name: nyc_taxi
+output_dir: reports/nyc_taxi
+dataset: {name: nyc_taxi}
+imputer: {name: seasonal, params: {seasonality: weekly}}
+
+backtest:
+  splitter: expanding
+  # 60 daily forecast origins covering the last 60 days (Dec 2014 - Jan 2015)
+  params: {initial_train_size: 7392, horizon: 48, step: 48, n_folds: 60}
+  refit: 7            # refit weekly, otherwise update() with the new day of data
+  metrics: [mae, rmse, smape, mase]
+  rank_by: mase
+
+models:
+  naive: {name: naive}
+  seasonal_naive_day: {name: seasonal_naive, params: {season_length: 48}}
+  seasonal_naive_week: {name: seasonal_naive, params: {season_length: 336}}
+  seasonal_average_4w: {name: seasonal_average, params: {season_length: 336, n_seasons: 4}}
+  holt_winters: {name: holt_winters, params: {seasonal_periods: 336}}
+  theta: {name: theta, params: {period: 336}}
+  arima_fourier: {name: arima, params: {order: [2, 0, 1], fourier_periods: [1D, 7D], fourier_order: 4}}
+  ridge: {name: ridge}
+  random_forest: {name: random_forest}
+  lightgbm: {name: lightgbm}
+  xgboost: {name: xgboost}
+  xgboost_log: {name: xgboost, params: {target_transform: log1p}}
+  ensemble_gbm:
+    name: ensemble
+    params:
+      forecasters: [{name: xgboost}, {name: lightgbm}, {name: random_forest}]
+
+final_forecast: {model: best, horizon: 96, coverage: 0.9, n_calibration_folds: 20}
+
+imputation_benchmark:
+  imputers: [ffill, linear, rolling, seasonal, stl]
+  gap_lengths: [1, 6, 24, 48]
+  n_gaps: 30
+
+anomaly:
+  # Thresholds were selected on the NYC taxi labels (best event-F1 per detector) and are
+  # applied unchanged to machine_temperature, which therefore serves as the held-out check.
+  burn_in: 672        # first 14 days are training-only for the online detectors
+  max_gap: 6          # flags < 3 h apart are one event
+  detectors:
+    rolling_zscore: {name: rolling_zscore, params: {window: 48, seasonal_lag: 336, threshold: 3, smoothing: 12}}
+    stl_residual: {name: stl, params: {period: 48, threshold: 4, smoothing: 12}}
+    isolation_forest: {name: isolation_forest, params: {window: 48, threshold: 3, smoothing: 12}}
+    lightgbm_residual:
+      name: forecast_residual
+      params:
+        forecaster: {name: lightgbm, params: {model_params: {n_estimators: 200}}}
+        horizon: 48
+        initial_train_size: 672
+        refit_every: 7
+        residual_window: 12
+        threshold: 6
+        smoothing: 12
+    ensemble:
+      name: ensemble
+      params:
+        combine: mean
+        threshold: 4
+        detectors:
+          - {name: isolation_forest, params: {window: 48, smoothing: 12}}
+          - name: forecast_residual
+            params:
+              forecaster: {name: lightgbm, params: {model_params: {n_estimators: 200}}}
+              horizon: 48
+              initial_train_size: 672
+              refit_every: 7
+              residual_window: 12
+              smoothing: 12

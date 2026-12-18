@@ -1,0 +1,43 @@
+# NAB machine temperature (5-min) - anomaly detection only; settings are the taxi settings
+# rescaled to the sampling rate (1 day = 288 steps), used as an out-of-sample check.
+name: machine_temperature
+output_dir: reports/machine_temperature
+dataset: {name: machine_temperature}
+imputer: {name: linear}
+models: {}
+final_forecast: null
+
+anomaly:
+  # Thresholds were selected on the NYC taxi labels (best event-F1 per detector) and are
+  # applied unchanged to machine_temperature, which therefore serves as the held-out check.
+  burn_in: 2880       # 10 days
+  max_gap: 36         # 3 h
+  detectors:
+    rolling_zscore: {name: rolling_zscore, params: {window: 288, seasonal_lag: 288, threshold: 3, smoothing: 72}}
+    stl_residual: {name: stl, params: {period: 288, threshold: 4, smoothing: 72}}
+    isolation_forest: {name: isolation_forest, params: {window: 288, threshold: 3, smoothing: 72}}
+    lightgbm_residual:
+      name: forecast_residual
+      params:
+        forecaster: {name: lightgbm, params: {model_params: {n_estimators: 200}}}
+        horizon: 288
+        initial_train_size: 2880
+        refit_every: 7
+        residual_window: 72
+        threshold: 6
+        smoothing: 72
+    ensemble:
+      name: ensemble
+      params:
+        combine: mean
+        threshold: 4
+        detectors:
+          - {name: isolation_forest, params: {window: 288, smoothing: 72}}
+          - name: forecast_residual
+            params:
+              forecaster: {name: lightgbm, params: {model_params: {n_estimators: 200}}}
+              horizon: 288
+              initial_train_size: 2880
+              refit_every: 7
+              residual_window: 72
+              smoothing: 72

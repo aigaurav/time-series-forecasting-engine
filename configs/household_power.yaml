@@ -1,0 +1,36 @@
+# UCI household power (hourly, 2006-2010) - real sensor gaps, imputation + day-ahead forecasting.
+name: household_power
+output_dir: reports/household_power
+dataset: {name: household_power, params: {freq: h}}
+imputer: {name: seasonal, params: {seasonality: weekly}}
+
+imputation_benchmark:
+  imputers: [ffill, linear, rolling, seasonal, stl]
+  gap_lengths: [1, 6, 24, 72]
+  n_gaps: 30
+
+backtest:
+  splitter: expanding
+  # 52 weekly forecast origins over the final year, each forecasting the next 24 h
+  params: {initial_train_size: 25000, horizon: 24, step: 168, n_folds: 52}
+  refit: 4
+  metrics: [mae, rmse, smape, mase]
+  rank_by: mase
+
+models:
+  seasonal_naive_day: {name: seasonal_naive, params: {season_length: 24}}
+  seasonal_naive_week: {name: seasonal_naive, params: {season_length: 168}}
+  seasonal_average_4w: {name: seasonal_average, params: {season_length: 168, n_seasons: 4}}
+  holt_winters: {name: holt_winters, params: {seasonal_periods: 24, max_train_size: 2016}}
+  theta: {name: theta, params: {period: 24}}
+  arima_fourier: {name: arima, params: {order: [2, 0, 1], fourier_periods: [1D, 7D], fourier_order: 4, max_train_size: 2016}}
+  ridge: {name: ridge}
+  random_forest: {name: random_forest, params: {model_params: {n_estimators: 100, max_depth: 16}}}
+  lightgbm: {name: lightgbm}
+  xgboost: {name: xgboost}
+  ensemble_gbm:
+    name: ensemble
+    params:
+      forecasters: [{name: xgboost}, {name: lightgbm}]
+
+final_forecast: {model: best, horizon: 48, coverage: 0.9, n_calibration_folds: 20}

@@ -1,0 +1,21 @@
+# Fast smoke-test config (runs in well under a minute, no download needed).
+name: synthetic
+output_dir: reports/synthetic
+dataset:
+  name: synthetic
+  params: {n_periods: 2016, missing_fraction: 0.02, n_anomalies: 6, seed: 7}
+imputer: {name: seasonal, params: {seasonality: daily}}
+imputation_benchmark: {imputers: [ffill, linear, seasonal], gap_lengths: [1, 12], n_gaps: 10}
+backtest:
+  splitter: expanding
+  params: {initial_train_size: 1500, horizon: 24, step: 48, n_folds: 6}
+  refit: true
+models:
+  seasonal_naive: {name: seasonal_naive, params: {season_length: 24}}
+  ridge: {name: ridge, params: {lags: [1, 2, 24, 168]}}
+  xgboost: {name: xgboost, params: {lags: [1, 2, 24, 168], model_params: {n_estimators: 100}}}
+final_forecast: {model: best, horizon: 48, coverage: 0.9, n_calibration_folds: 8}
+anomaly:
+  detectors:
+    stl: {name: stl, params: {period: 24, threshold: 5}}
+    rolling_zscore: {name: rolling_zscore, params: {window: 24, seasonal_lag: 24, threshold: 5}}

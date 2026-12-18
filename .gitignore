@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.DS_Store
+logs/
+# raw downloads are re-fetched by `make data`; small processed/derived files are kept
+data/raw/*.zip
+data/raw/*.part
+reports/*/model.joblib
+forecast.csv
+anomalies.csv
